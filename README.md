@@ -1,14 +1,3 @@
----
-title: Multimodal RAG
-emoji: 📄
-colorFrom: indigo
-colorTo: blue
-sdk: docker
-app_port: 8000
-short_description: Question answering over PDFs, including figures and tables
-pinned: false
----
-
 # Multimodal RAG
 
 Question answering over PDFs that actually reads the **figures and tables**, not
@@ -197,6 +186,26 @@ cd frontend && npm run typecheck && npm run build
 
 Tests generate their own fixture PDF (two-column prose, a bar chart, a rule-less
 table) and stub the chat model, so the suite needs no API key and no network.
+
+## Deploy
+
+The `Dockerfile` builds the frontend and API into one container. `render.yaml`
+deploys it to Render's free plan: in the Render dashboard choose
+**New > Blueprint**, pick this repository, and fill in `GROQ_API_KEY` and
+`HF_API_TOKEN` (a read token from huggingface.co) when prompted. Pushes to `main`
+redeploy once CI passes.
+
+The free plan has 512 MB of memory, so the Blueprint uses
+`EMBEDDING_PROVIDER=hf_api`, which builds the image without torch. The service
+sleeps after 15 minutes idle, and ingested documents are lost on restart; attach
+a persistent disk at `/data` (paid plans) to keep them.
+
+To build the self-contained image with local embeddings instead:
+
+```bash
+docker build -t multimodal-rag .
+docker run -p 8000:8000 -e GROQ_API_KEY=... multimodal-rag
+```
 
 ## Known limits
 
