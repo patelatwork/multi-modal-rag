@@ -11,27 +11,34 @@ export function Message({ message }: { message: ChatMessage }) {
     );
   }
 
+  const cardId = (label: string) => `${message.id}-${label}`;
+  const showSource = (label: string) => {
+    const card = document.getElementById(cardId(label));
+    card?.scrollIntoView({ behavior: "smooth", block: "center" });
+    card?.focus({ preventScroll: true });
+  };
+
   const visuals = message.sources?.filter((source) => source.image_url) ?? [];
   const textual = message.sources?.filter((source) => !source.image_url) ?? [];
 
   return (
     <div className="message assistant">
       <div className={`bubble${message.error ? " error" : ""}`}>
-        <Markdown>{message.content}</Markdown>
+        <Markdown onCite={message.sources ? showSource : undefined}>{message.content}</Markdown>
 
         {visuals.length > 0 && (
           <section className="sources">
-            <h4>
+            <h2>
               Figures &amp; tables
               {message.meta && message.meta.images > 0 && (
                 <span className="sources-note">
-                  {message.meta.images} sent to the model
+                  {message.meta.images} shown to the model
                 </span>
               )}
-            </h4>
+            </h2>
             <div className="source-grid">
               {visuals.map((source) => (
-                <SourceCard key={source.id} source={source} />
+                <SourceCard key={source.id} id={cardId(source.label)} source={source} />
               ))}
             </div>
           </section>
@@ -39,17 +46,17 @@ export function Message({ message }: { message: ChatMessage }) {
 
         {textual.length > 0 && (
           <section className="sources">
-            <h4>Passages</h4>
+            <h2>Passages</h2>
             <div className="source-grid">
               {textual.map((source) => (
-                <SourceCard key={source.id} source={source} />
+                <SourceCard key={source.id} id={cardId(source.label)} source={source} />
               ))}
             </div>
           </section>
         )}
 
         {message.meta && (
-          <div className="meta">answered in {message.meta.seconds.toFixed(1)}s</div>
+          <div className="meta">Answered in {message.meta.seconds.toFixed(1)}s</div>
         )}
       </div>
     </div>

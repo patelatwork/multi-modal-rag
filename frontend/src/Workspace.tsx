@@ -10,7 +10,7 @@ const SUGGESTIONS = [
   "Reproduce the results table.",
 ];
 
-export default function App() {
+export default function Workspace() {
   const [health, setHealth] = useState<Health | null>(null);
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
@@ -19,16 +19,24 @@ export default function App() {
   const [asking, setAsking] = useState(false);
   const [job, setJob] = useState<Job | null>(null);
 
-  const scrollAnchor = useRef<HTMLDivElement>(null);
+  const [offline, setOffline] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+
+  const transcript = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const pickFile = () => fileInput.current?.click();
 
   const refresh = useCallback(async () => {
     try {
       const [docs, status] = await Promise.all([api.documents(), api.health()]);
       setDocuments(docs);
       setHealth(status);
+      setOffline(false);
     } catch {
-      /* the sidebar simply stays stale if the API is down */
+      // Whatever was already loaded stays on screen, marked as offline.
+      setOffline(true);
     }
   }, []);
 
@@ -37,7 +45,11 @@ export default function App() {
   }, [refresh]);
 
   useEffect(() => {
-    scrollAnchor.current?.scrollIntoView({ behavior: "smooth" });
+    if (messages.length === 0) return;
+    // Bring the latest question to the top, so a long answer is read from its
+    // start rather than from the end of its sources.
+    const questions = transcript.current?.querySelectorAll(".message.user");
+    questions?.[questions.length - 1]?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [messages, asking]);
 
   const handleUpload = useCallback(
@@ -125,14 +137,51 @@ export default function App() {
   );
 
   const empty = messages.length === 0;
+  const noDocuments = documents.length === 0;
+  const busy = job?.status === "pending" || job?.status === "running";
 
   return (
-    <div className="app">
+    <div
+      className="app"
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={(event) => {
+        // Moving between children also fires dragleave; only react when the
+        // pointer has left the workspace itself.
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setDragging(false);
+        }
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDragging(false);
+        const file = event.dataTransfer.files[0];
+        if (file && !busy) void handleUpload(file);
+      }}
+    >
+      <input
+        ref={fileInput}
+        type="file"
+        accept="application/pdf,.pdf"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) void handleUpload(file);
+          event.target.value = "";
+        }}
+      />
+
       <Sidebar
+        open={menuOpen}
         health={health}
+        offline={offline}
         documents={documents}
         selected={selected}
         job={job}
+        onClose={() => setMenuOpen(false)}
         onToggle={(id) =>
           setSelected((current) =>
             current.includes(id)
@@ -140,31 +189,77 @@ export default function App() {
               : [...current, id],
           )
         }
-        onUpload={handleUpload}
+        onPickFile={pickFile}
         onDelete={handleDelete}
       />
 
       <main className="chat">
-        <div className="transcript">
-          {empty && (
+        <header className="chat-bar">
+          <button className="menu-button" onClick={() => setMenuOpen(true)}>
+            Documents
+          </button>
+          <span className="chat-scope">
+            {noDocuments
+              ? "No documents yet"
+              : selected.length > 0
+                ? `Asking ${selected.length} of ${documents.length} documents`
+                : `Asking ${documents.length === 1 ? "1 document" : `all ${documents.length} documents`}`}
+          </span>
+          {!empty && (
+            <button className="quiet-button" disabled={asking} onClick={() => setMessages([])}>
+              New chat
+            </button>
+          )}
+        </header>
+
+        <div className="transcript" ref={transcript}>
+          {empty && noDocuments && (
             <div className="welcome">
-              <h2>Ask your documents anything</h2>
-              <p>
-                Charts and tables are rendered as images and read by a vision
-                model, so answers can cite what a chart actually shows — not
-                just the text around it.
-              </p>
-              {documents.length === 0 ? (
-                <p className="hint">Upload a PDF to get started.</p>
+              <h1>{offline ? "Can’t reach the API" : "Start with a PDF"}</h1>
+              {offline ? (
+                <>
+                  <p>
+                    Start it with <code>python run.py serve</code>, then try again.
+                  </p>
+                  <button className="button" onClick={() => void refresh()}>
+                    Try again
+                  </button>
+                </>
               ) : (
-                <div className="suggestions">
-                  {SUGGESTIONS.map((suggestion) => (
-                    <button key={suggestion} onClick={() => void submit(suggestion)}>
-                      {suggestion}
-                    </button>
-                  ))}
-                </div>
+                <>
+                  <p>
+                    Figures and tables are cropped from each page and read by a vision model,
+                    so you can ask about what a chart shows.
+                  </p>
+                  <button className="dropzone" disabled={busy} onClick={pickFile}>
+                    <strong>{busy ? "Reading your PDF…" : "Drop a PDF here"}</strong>
+                    <span>
+                      {busy
+                        ? "Long documents can take a few minutes."
+                        : "or click to choose a file"}
+                    </span>
+                  </button>
+                  {job?.status === "failed" && (
+                    <p className="job-error" role="alert">
+                      {job.error}
+                    </p>
+                  )}
+                </>
               )}
+            </div>
+          )}
+
+          {empty && !noDocuments && (
+            <div className="welcome">
+              <h1>What do you want to know?</h1>
+              <p>Ask about the text, a table, or a figure by its number.</p>
+              <div className="suggestions">
+                {SUGGESTIONS.map((suggestion) => (
+                  <button key={suggestion} onClick={() => void submit(suggestion)}>
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
@@ -173,15 +268,11 @@ export default function App() {
           ))}
 
           {asking && (
-            <div className="message assistant">
-              <div className="bubble thinking">
-                <span />
-                <span />
-                <span />
-              </div>
+            <div className="message assistant thinking" role="status">
+              <span className="thinking-bar" aria-hidden="true" />
+              Reading the sources…
             </div>
           )}
-          <div ref={scrollAnchor} />
         </div>
 
         <form
@@ -195,26 +286,30 @@ export default function App() {
             ref={composer}
             rows={1}
             value={question}
-            placeholder={
-              documents.length === 0
-                ? "Upload a PDF first…"
-                : "Ask about the documents…"
-            }
-            disabled={documents.length === 0}
+            aria-label="Your question"
+            placeholder={noDocuments ? "Upload a PDF to ask a question" : "Ask a question"}
+            disabled={noDocuments}
             onChange={(event) => setQuestion(event.target.value)}
             onKeyDown={(event) => {
-              // Enter sends; Shift+Enter inserts a newline.
-              if (event.key === "Enter" && !event.shiftKey) {
+              // Enter sends; Shift+Enter inserts a newline. Enter also confirms
+              // an IME candidate, which must not send a half-typed question.
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 void submit(question);
               }
             }}
           />
-          <button type="submit" disabled={asking || !question.trim()}>
-            Send
+          <button className="button" type="submit" disabled={asking || !question.trim()}>
+            Ask
           </button>
         </form>
       </main>
+
+      {dragging && (
+        <div className="drop-overlay">
+          {busy ? "Wait for the current PDF to finish" : "Drop to add this PDF"}
+        </div>
+      )}
     </div>
   );
 }

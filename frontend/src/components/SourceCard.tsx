@@ -3,10 +3,10 @@ import type { Source } from "../types";
 import { ImageLightbox } from "./ImageLightbox";
 import { Markdown } from "./Markdown";
 
-const KIND_ICON: Record<Source["kind"], string> = {
-  figure: "▨",
-  table: "▦",
-  text: "¶",
+const KIND_NAME: Record<Source["kind"], string> = {
+  figure: "Figure",
+  table: "Table",
+  text: "Passage",
 };
 
 /**
@@ -16,7 +16,7 @@ const KIND_ICON: Record<Source["kind"], string> = {
  * is the point of the whole system: the user can check the answer against the
  * chart rather than trusting a paraphrase of it.
  */
-export function SourceCard({ source }: { source: Source }) {
+export function SourceCard({ source, id }: { source: Source; id: string }) {
   const [open, setOpen] = useState(false);
   const [zoomed, setZoomed] = useState(false);
 
@@ -25,29 +25,34 @@ export function SourceCard({ source }: { source: Source }) {
   const altText = source.caption ?? `${source.kind} from ${page ?? "document"}`;
 
   return (
-    <div className={`source-card source-${source.kind}`}>
-      <button className="source-head" onClick={() => setOpen((value) => !value)}>
-        <span className="source-icon" aria-hidden="true">
-          {KIND_ICON[source.kind]}
-        </span>
+    <div className={`source-card source-${source.kind}`} id={id} tabIndex={-1}>
+      <button
+        className="source-head"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
         <span className="source-label">{source.label}</span>
-        <span className="source-kind">{source.kind}</span>
+        <span className="source-kind">{KIND_NAME[source.kind]}</span>
         {page && <span className="source-page">{page}</span>}
-        {score && <span className="source-score">{score}</span>}
-        <span className="source-toggle">{open ? "−" : "+"}</span>
+        {score && (
+          <span className="source-score" title="Retrieval score">
+            {score}
+          </span>
+        )}
+        <span className="source-toggle">{open ? "Hide text" : "Show text"}</span>
       </button>
 
       {source.caption && <p className="source-caption">{source.caption}</p>}
 
       {source.image_url && (
         <>
-          <img
+          <button
             className="source-image"
-            src={source.image_url}
-            alt={altText}
-            loading="lazy"
+            aria-label={`Enlarge ${altText}`}
             onClick={() => setZoomed(true)}
-          />
+          >
+            <img src={source.image_url} alt={altText} loading="lazy" />
+          </button>
           {zoomed && (
             <ImageLightbox
               src={source.image_url}

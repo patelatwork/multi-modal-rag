@@ -77,8 +77,9 @@ python run.py serve                       # http://127.0.0.1:8000  (docs at /doc
 cd frontend && npm install && npm run dev  # http://localhost:5173
 ```
 
-Upload a PDF in the sidebar, wait for ingestion, then ask. Answers cite sources
-as `[S1]`, and each cited figure or table is shown beneath the answer as the
+The landing page is at `/` and the workspace at `/#/app`. Upload a PDF (or drop
+one anywhere in the workspace), wait for ingestion, then ask. Answers cite sources
+as `S1`; click a citation to jump to its source, and each cited figure or table is shown beneath the answer as the
 actual rendered crop — click to enlarge.
 
 ## Requirements
@@ -140,7 +141,7 @@ multimodal_rag/
   pipeline/          ingest, summarise, query
   api/               FastAPI app, schemas, background jobs
   cli.py
-frontend/            Vite + React + TypeScript chat UI
+frontend/            Vite + React + TypeScript landing page and workspace
 tests/               123 tests, no network required
 ```
 
